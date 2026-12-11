@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Vurma Oyunu</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #2b4c7e 0%, #121c2d 100%);
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      color: #fff;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    /* Üst bar */
+    .top-bar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 30;
+    }
+
+    .stats {
+      background: rgba(0, 0, 0, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 14px;
+      backdrop-filter: blur(6px);
+      white-space: nowrap;
+    }
+
+    .controls-top {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .top-btn {
+      background: #ffb703;
+      color: #111;
+      border: none;
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .top-btn:active {
+      transform: scale(0.95);
+    }
+
+    .top-btn.secondary {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
+
+    /* Oyun sahnesi */
+    .game-arena {
+      position: relative;
+      width: 100%;
+      max-width: 1000px;
+      height: 100dvh;
+      max-height: 680px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .game-arena.shake {
+      animation: screenShake 0.22s ease;
+    }
+
+    @keyframes screenShake {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-8px, 5px); }
+      50% { transform: translate(8px, -6px); }
+      75% { transform: translate(-5px, -4px); }
+      100% { transform: translate(0, 0); }
+    }
+
+    /* Zemin gölgesi */
+    .floor-shadow {
+      position: absolute;
+      bottom: clamp(68px, 14dvh, 96px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: clamp(160px, 42vw, 260px);
+      height: clamp(22px, 4.5vw, 36px);
+      background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0) 75%);
+      border-radius: 50%;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    /* Sol taraftaki aksiyon butonları */
+    .weapons {
+      position: fixed;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 25;
+    }
+
+    .weapon-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255, 255, 255, 0.8);
+      background: linear-gradient(145deg, #2b5876, #1b365d);
+      color: #fff;
+      font-size: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+      transition: transform 0.1s ease, border-color 0.12s ease;
+    }
+
+    .weapon-btn:active {
+      transform: scale(0.9);
+      border-color: #ffd166;
+    }
+
+    /* Çerçevesiz Karakter Alanı */
+    .target-wrapper {
+      position: relative;
+      width: clamp(190px, 52vw, 340px);
+      height: clamp(270px, 48dvh, 460px);
+      margin-left: 48px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 5;
+    }
+
+    .character-body {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transform-origin: bottom center;
+      transition: transform 0.12s ease, filter 0.1s ease;
+      animation: idleBreathe 2.4s ease-in-out infinite;
+    }
+
+    @keyframes idleBreathe {
+      0%, 100% { transform: scaleY(1) translateY(0); }
+      50% { transform: scaleY(1.015) translateY(-3px); }
+    }
+
+    .character-body img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+      -webkit-mask-image: radial-gradient(ellipse 48% 49% at 50% 50%, #000 84%, transparent 100%);
+      mask-image: radial-gradient(ellipse 48% 49% at 50% 50%, #000 84%, transparent 100%);
+      filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+    }
+
+    /* Darbe tepkileri */
+    .character-body.hit-punch {
+      animation: none;
+      transform: rotate(15deg) translateX(18px) scale(0.95);
+      filter: brightness(1.25) sepia(0.35) hue-rotate(-35deg) saturate(2.5);
+    }
+
+    .character-body.hit-slap {
+      animation: none;
+      transform: rotate(-16deg) translateX(-18px) scale(0.95);
+      filter: brightness(1.2) sepia(0.35) hue-rotate(-35deg) saturate(2.5);
+    }
+
+    .character-body.hit-kick {
+      animation: none;
+      transform: rotate(22deg) translate(22px, -14px) scale(0.92);
+      filter: brightness(1.25) sepia(0.4) hue-rotate(-35deg) saturate(2.8);
+    }
+
+    .character-body.hit-ball {
+      animation: none;
+      transform: scale(0.87) rotate(-10deg) translateY(8px);
+      filter: brightness(1.2) sepia(0.35) hue-rotate(-35deg) saturate(2.5);
+    }
+
+    /* Görünür El / Yumruk / Ayak / Top Animasyon Katmanı */
+    .limb-stage {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 20;
+    }
+
+    .limb {
+      position: absolute;
+      opacity: 0;
+      filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.55));
+    }
+
+    /* 1. Yumruk (Soldan Sağ Karakter Merkezine) */
+    .limb-punch {
+      left: -260px;
+      top: 42%;
+      width: clamp(230px, 56vw, 420px);
+      height: auto;
+      transform-origin: left center;
+    }
+    .limb-punch.animate {
+      animation: punchStrike 0.4s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+    }
+    @keyframes punchStrike {
+      0%   { opacity: 1; transform: translateX(0) rotate(-6deg); }
+      45%  { opacity: 1; transform: translateX(62vw) rotate(2deg) scale(1.04); }
+      75%  { opacity: 1; transform: translateX(58vw) rotate(0deg); }
+      100% { opacity: 0; transform: translateX(-60px) rotate(-8deg); }
+    }
+
+    /* 2. Tokat (Sağdan Sol Karakter Merkezine) */
+    .limb-slap {
+      right: -260px;
+      top: 38%;
+      width: clamp(230px, 56vw, 420px);
+      height: auto;
+      transform-origin: right center;
+    }
+    .limb-slap.animate {
+      animation: slapStrike 0.4s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+    }
+    @keyframes slapStrike {
+      0%   { opacity: 1; transform: translateX(0) rotate(16deg); }
+      45%  { opacity: 1; transform: translateX(-62vw) rotate(-8deg) scale(1.05); }
+      75%  { opacity: 1; transform: translateX(-58vw) rotate(-4deg); }
+      100% { opacity: 0; transform: translateX(60px) rotate(12deg); }
+    }
+
+    /* 3. Tekme (Sol Alttan Yukarı Çarpma) */
+    .limb-kick {
+      left: -270px;
+      top: 52%;
+      width: clamp(240px, 60vw, 450px);
+      height: auto;
+      transform-origin: left center;
+    }
+    .limb-kick.animate {
+      animation: kickStrike 0.44s cubic-bezier(0.16, 0.88, 0.28, 1) forwards;
+    }
+    @keyframes kickStrike {
+      0%   { opacity: 1; transform: translate(0, 48px) rotate(22deg); }
+      45%  { opacity: 1; transform: translate(62vw, -22px) rotate(-14deg) scale(1.05); }
+      75%  { opacity: 1; transform: translate(58vw, -16px) rotate(-10deg); }
+      100% { opacity: 0; transform: translate(-60px, 42px) rotate(18deg); }
+    }
+
+    /* 4. Futbol Topu */
+    .limb-ball {
+      left: -90px;
+      top: 44%;
+      width: clamp(68px, 18vw, 110px);
+      height: auto;
+    }
+    .limb-ball.animate {
+      animation: ballStrike 0.52s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
+    }
+    @keyframes ballStrike {
+      0%   { opacity: 1; transform: translate(0, 40px) rotate(0deg) scale(0.85); }
+      48%  { opacity: 1; transform: translate(64vw, -14px) rotate(420deg) scale(1.08); }
+      75%  { opacity: 1; transform: translate(50vw, 45px) rotate(560deg) scale(0.95); }
+      100% { opacity: 0; transform: translate(38vw, 140px) rotate(720deg) scale(0.8); }
+    }
+
+    /* Çarpışma yıldızı */
+    .impact-star {
+      position: absolute;
+      top: 38%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      font-size: clamp(54px, 14vw, 84px);
+      pointer-events: none;
+      z-index: 22;
+      opacity: 0;
+    }
+    .impact-star.show {
+      animation: starBurst 0.36s ease-out forwards;
+    }
+    @keyframes starBurst {
+      0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+      50%  { opacity: 1; transform: translate(-50%, -50%) scale(1.3) rotate(25deg); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(0.9) rotate(45deg); }
+    }
+
+    /* En alt küçük copyright yazısı */
+    .copyright {
+      position: fixed;
+      bottom: max(8px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 0.3px;
+      color: rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      z-index: 30;
+      white-space: nowrap;
+    }
+
+    @media (min-width: 768px) {
+      .weapons {
+        left: 28px;
+        gap: 18px;
+      }
+      .weapon-btn {
+        width: 72px;
+        height: 72px;
+        font-size: 32px;
+      }
+      .target-wrapper {
+        margin-left: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="stats">Vuruş: <span id="hitCount">0</span></div>
+    <div class="controls-top">
+      <label class="top-btn" for="photoInput">Fotoğraf Seç</label>
+      <input type="file" id="photoInput" accept="image/*" hidden />
+      <button class="top-btn secondary" id="resetBtn">Sıfırla</button>
+    </div>
+  </div>
+
+  <div class="game-arena" id="arena">
+    <!-- Sol Vuruş Butonları -->
+    <div class="weapons">
+      <button class="weapon-btn" data-type="punch" title="Yumruk (1)">👊</button>
+      <button class="weapon-btn" data-type="slap" title="Tokat (2)">🖐️</button>
+      <button class="weapon-btn" data-type="kick" title="Tekme (3)">🦵</button>
+      <button class="weapon-btn" data-type="ball" title="Top (4)">⚽</button>
+    </div>
+
+    <!-- Çerçevesiz Hedef Karakter -->
+    <div class="target-wrapper">
+      <div class="character-body" id="characterBody">
+        <img id="targetImg" src="asdsd.jpg" alt="Karakter" />
+      </div>
+      <div class="impact-star" id="impactStar">💥</div>
+    </div>
+
+    <div class="floor-shadow"></div>
+  </div>
+
+  <!-- Görünür El, Yumruk, Ayak ve Top Animasyonları -->
+  <div class="limb-stage">
+    <svg class="limb limb-punch" id="limbPunch" viewBox="0 0 440 140">
+      <rect x="0" y="42" width="315" height="56" rx="28" fill="#f1b888" stroke="#222" stroke-width="6"/>
+      <rect x="285" y="38" width="26" height="64" rx="8" fill="#e63946" stroke="#222" stroke-width="5"/>
+      <rect x="305" y="20" width="115" height="100" rx="34" fill="#f1b888" stroke="#222" stroke-width="6"/>
+      <line x1="340" y1="22" x2="340" y2="62" stroke="#222" stroke-width="5" stroke-linecap="round"/>
+      <line x1="368" y1="22" x2="368" y2="62" stroke="#222" stroke-width="5" stroke-linecap="round"/>
+      <line x1="395" y1="26" x2="395" y2="62" stroke="#222" stroke-width="5" stroke-linecap="round"/>
+      <rect x="315" y="64" width="65" height="32" rx="16" fill="#e5a776" stroke="#222" stroke-width="5"/>
+    </svg>
+
+    <svg class="limb limb-slap" id="limbSlap" viewBox="0 0 440 150">
+      <rect x="135" y="48" width="305" height="54" rx="27" fill="#f1b888" stroke="#222" stroke-width="6"/>
+      <ellipse cx="120" cy="76" rx="48" ry="42" fill="#f1b888" stroke="#222" stroke-width="6"/>
+      <rect x="18" y="34" width="85" height="18" rx="9" fill="#f1b888" stroke="#222" stroke-width="5"/>
+      <rect x="10" y="56" width="92" height="18" rx="9" fill="#f1b888" stroke="#222" stroke-width="5"/>
+      <rect x="14" y="78" width="88" height="18" rx="9" fill="#f1b888" stroke="#222" stroke-width="5"/>
+      <rect x="28" y="100" width="76" height="17" rx="8" fill="#f1b888" stroke="#222" stroke-width="5"/>
+      <rect x="85" y="16" width="22" height="45" rx="11" transform="rotate(-25 85 16)" fill="#f1b888" stroke="#222" stroke-width="5"/>
+    </svg>
+
+    <svg class="limb limb-kick" id="limbKick" viewBox="0 0 470 170">
+      <rect x="0" y="48" width="300" height="68" rx="30" fill="#f1b888" stroke="#222" stroke-width="6"/>
+      <rect x="235" y="46" width="85" height="72" rx="12" fill="#ffffff" stroke="#222" stroke-width="6"/>
+      <line x1="255" y1="48" x2="255" y2="116" stroke="#1d3557" stroke-width="8"/>
+      <line x1="275" y1="48" x2="275" y2="116" stroke="#1d3557" stroke-width="8"/>
+      <path d="M305,45 L365,45 C415,45 450,70 450,105 C450,124 432,132 405,132 L305,132 Z"
+            fill="#e63946" stroke="#222" stroke-width="6" stroke-linejoin="round"/>
+      <rect x="320" y="132" width="14" height="14" rx="3" fill="#222"/>
+      <rect x="355" y="132" width="14" height="14" rx="3" fill="#222"/>
+      <rect x="390" y="132" width="14" height="14" rx="3" fill="#222"/>
+      <rect x="422" y="130" width="14" height="14" rx="3" fill="#222"/>
+    </svg>
+
+    <svg class="limb limb-ball" id="limbBall" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="52" fill="#ffffff" stroke="#111" stroke-width="6"/>
+      <polygon points="60,34 82,50 74,76 46,76 38,50" fill="#111"/>
+      <polygon points="60,8 74,20 46,20" fill="#111"/>
+      <polygon points="108,46 96,66 104,84" fill="#111"/>
+      <polygon points="12,46 24,66 16,84" fill="#111"/>
+      <polygon points="34,104 52,96 44,112" fill="#111"/>
+      <polygon points="86,104 68,96 76,112" fill="#111"/>
+    </svg>
+  </div>
+
+  <div class="copyright">copyright by emirtayyip yıldırım</div>
+
+  <script>
+    const targetImg = document.getElementById("targetImg");
+    const characterBody = document.getElementById("characterBody");
+    const impactStar = document.getElementById("impactStar");
+    const hitCountEl = document.getElementById("hitCount");
+    const arena = document.getElementById("arena");
+    const photoInput = document.getElementById("photoInput");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const limbs = {
+      punch: document.getElementById("limbPunch"),
+      slap:  document.getElementById("limbSlap"),
+      kick:  document.getElementById("limbKick"),
+      ball:  document.getElementById("limbBall")
+    };
+
+    let hits = 0;
+    let audioCtx = null;
+
+    const actionConfig = {
+      punch: { cls: "hit-punch", freq: 130, delay: 135 },
+      slap:  { cls: "hit-slap",  freq: 340, delay: 135 },
+      kick:  { cls: "hit-kick",  freq: 105, delay: 150 },
+      ball:  { cls: "hit-ball",  freq: 175, delay: 200 }
+    };
+
+    function playHitSound(freq) {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(42, audioCtx.currentTime + 0.14);
+
+        gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.15);
+      } catch (_) {}
+    }
+
+    function triggerAttack(type) {
+      const cfg = actionConfig[type];
+      const limbEl = limbs[type];
+      if (!cfg || !limbEl) return;
+
+      Object.values(limbs).forEach((el) => el.classList.remove("animate"));
+      void limbEl.offsetWidth;
+      limbEl.classList.add("animate");
+
+      setTimeout(() => {
+        hits += 1;
+        hitCountEl.textContent = hits;
+        playHitSound(cfg.freq);
+
+        arena.classList.remove("shake");
+        void arena.offsetWidth;
+        arena.classList.add("shake");
+
+        characterBody.classList.remove("hit-punch", "hit-slap", "hit-kick", "hit-ball");
+        void characterBody.offsetWidth;
+        characterBody.classList.add(cfg.cls);
+
+        impactStar.classList.remove("show");
+        void impactStar.offsetWidth;
+        impactStar.classList.add("show");
+
+        setTimeout(() => {
+          characterBody.classList.remove(cfg.cls);
+        }, 230);
+      }, cfg.delay);
+    }
+
+    document.querySelectorAll(".weapon-btn").forEach((btn) => {
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        triggerAttack(btn.dataset.type);
+      });
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "1") triggerAttack("punch");
+      if (e.key === "2") triggerAttack("slap");
+      if (e.key === "3") triggerAttack("kick");
+      if (e.key === "4") triggerAttack("ball");
+    });
+
+    photoInput.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        targetImg.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      hits = 0;
+      hitCountEl.textContent = "0";
+    });
+
+    targetImg.addEventListener("error", () => {
+      photoInput.click();
+    });
+  </script>
+</body>
+</html>
